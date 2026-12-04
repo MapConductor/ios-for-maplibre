@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name = "CMapLibreStyleTry"
-  s.version = "1.4.0"
+  s.version = "1.5.0"
   s.summary = "Objective-C exceptions from MapLibre's style API, caught for Swift."
   s.license = { :type => "Apache-2.0", :file => "LICENSE" }
   s.author = "MapConductor"
