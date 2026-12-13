@@ -63,6 +63,7 @@ final class MapLibreRasterLayerController: RasterLayerController<MapLibreRasterL
     /// design loads, when the layer added here is dropped with the old style.
     override func upsert(state: RasterLayerState) async {
         upserted[state.id] = state
+        applyHeaders(styleGate.latest ?? [])
         if styleGate.isReady {
             await super.upsert(state: state)
             if renderer.isStyleLoaded { return }
@@ -75,6 +76,7 @@ final class MapLibreRasterLayerController: RasterLayerController<MapLibreRasterL
     override func removeById(_ id: String) async {
         upserted.removeValue(forKey: id)
         awaitingStyle.removeValue(forKey: id)?.forEach { $0.resume() }
+        applyHeaders(styleGate.latest ?? [])
         await super.removeById(id)
     }
 
@@ -87,16 +89,25 @@ final class MapLibreRasterLayerController: RasterLayerController<MapLibreRasterL
     /// ヘッダはレイヤを足す**前に**登録する。あとからだと最初のタイル要求が
     /// ヘッダ無しで飛び、認証が要るサーバでは初回だけ 401 になる。
     override func add(data: [RasterLayerState]) async {
-        MapLibreRasterHeaderInjector.shared.apply(states: data, owner: self)
+        applyHeaders(data)
         styleGate.submit(data)
     }
 
     override func update(state: RasterLayerState) async {
         let merged = (styleGate.latest ?? []).map { $0.id == state.id ? state : $0 }
-        MapLibreRasterHeaderInjector.shared.apply(states: merged, owner: self)
+        applyHeaders(merged)
         styleGate.submit(merged)
         guard styleGate.isReady else { return }
         await super.update(state: state)
+    }
+
+    /// 規則は登録元ごとに 1 組で、渡した一式で置き換わる。アプリのレイヤだけで
+    /// 置き換えると `upsert` で載せたレイヤ（`mountRasterLayer`）のヘッダが消えるので、
+    /// いつも両方を合わせて渡す。
+    private func applyHeaders(_ app: [RasterLayerState]) {
+        let ids = Set(app.map(\.id))
+        let mounted = upserted.values.filter { !ids.contains($0.id) }
+        MapLibreRasterHeaderInjector.shared.apply(states: app + mounted, owner: self)
     }
 
     override func clear() async {
