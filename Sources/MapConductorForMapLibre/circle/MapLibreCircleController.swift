@@ -2,8 +2,8 @@ import CoreLocation
 import MapConductorCore
 import MapLibre
 
-/// サークルの状態を集めるのは `OverlayCollector`（`MapOverlayScope.circleCollector`）で、
-/// `bindOverlayCollector` がここへ `add(data:)` / `update(state:)` を流す。
+/// サークルの状態を集めるのは `OverlayCollector`（`MapViewScope.circleCollector`）で、
+/// `MapViewBinder` がここへ `add(data:)` / `update(state:)` を流す。
 /// コントローラは購読も差分も持たない。
 ///
 /// 以前はここに `syncCircles` という自前の差分ループがあったが、コレクタ移行で

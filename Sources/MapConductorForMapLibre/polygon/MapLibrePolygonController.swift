@@ -2,8 +2,8 @@ import CoreLocation
 import MapConductorCore
 import MapLibre
 
-/// ポリゴンの状態を集めるのは `OverlayCollector`（`MapOverlayScope.polygonCollector`）で、
-/// `bindOverlayCollector` がここへ `add(data:)` / `update(state:)` を流す。
+/// ポリゴンの状態を集めるのは `OverlayCollector`（`MapViewScope.polygonCollector`）で、
+/// `MapViewBinder` がここへ `add(data:)` / `update(state:)` を流す。
 /// コントローラは購読も差分も持たない。
 ///
 /// 以前はここに `syncPolygons` という自前の差分ループがあったが、コレクタ移行で

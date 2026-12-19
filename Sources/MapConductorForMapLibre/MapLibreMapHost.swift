@@ -26,7 +26,7 @@ public final class MapLibreMapHost: MapViewCoordinatorBase<MapLibreViewState>, M
     private var polylineController: MapLibrePolylineController?
     private var polygonController: MapLibrePolygonController?
     private var hullPolygonController: MapLibrePolygonController?
-    private var overlayScope: MapOverlayScope?
+    private var binder: MapViewBinder?
     private var infoBubbleCoordinator: InfoBubbleOverlayCoordinator?
     private lazy var strategyManager = StrategyMarkerManager<MLNPointFeature, MapLibreMarkerRenderer>(
         makeRenderer: { [weak self] strategy in
@@ -195,15 +195,16 @@ public final class MapLibreMapHost: MapViewCoordinatorBase<MapLibreViewState>, M
         controller.registerOverlayController(rasterController)
         controller.clearOverlaysHandler = { [weak self] in await self?.clearOverlays() }
 
-        let overlayScope = MapOverlayScope()
-        self.overlayScope = overlayScope
-        bindOverlayCollector(overlayScope.circleCollector, to: circleController)
-        bindOverlayCollector(overlayScope.polylineCollector, to: polylineController)
-        bindOverlayCollector(overlayScope.polygonCollector, to: polygonController)
-        bindOverlayCollector(overlayScope.rasterLayerCollector, to: rasterController)
+        let binder = MapViewBinder()
+        self.binder = binder
         // GroundImage is not a core GroundImageController subclass on MapLibre,
         // so it stays on its own sync path (below), not the collector.
-
+        binder.bindOverlays(
+            circles: OverlaySink(circleController),
+            polylines: OverlaySink(polylineController),
+            polygons: OverlaySink(polygonController),
+            rasterLayers: OverlaySink(rasterController)
+        )
         if let loadedStyle {
             applyLoadedStyle(loadedStyle)
         }
@@ -276,8 +277,8 @@ public final class MapLibreMapHost: MapViewCoordinatorBase<MapLibreViewState>, M
         polygonController = nil
         hullPolygonController?.unbind()
         hullPolygonController = nil
-        overlayScope?.clear()
-        overlayScope = nil
+        binder?.unbindOverlays()
+        binder = nil
         infoBubbleCoordinator?.unbind()
         infoBubbleCoordinator = nil
         strategyManager.clear()
@@ -302,15 +303,12 @@ public final class MapLibreMapHost: MapViewCoordinatorBase<MapLibreViewState>, M
         }
         infoBubbleCoordinator?.syncInfoBubbles(content.infoBubbles)
         markerController?.tilingOptions = content.markerTilingOptions
-        markerController?.syncMarkers(content.markers)
+        let hostContent = binder?.apply(content)
+        markerController?.syncMarkers(hostContent?.markers ?? content.markers)
         groundImageController?.syncGroundImages(content.groundImages)
-        overlayScope?.rasterLayerCollector.sync(content.rasterLayers.map { $0.state })
-        overlayScope?.circleCollector.sync(content.circles.map { $0.state })
-        overlayScope?.polylineCollector.sync(content.polylines.map { $0.state })
-        overlayScope?.polygonCollector.sync(content.polygons.map { $0.state })
         polygonController?.tiler?.refreshIfServerMoved()
-        if polylineController?.tiler?.setOptions(content.polylineTilingOptions) == true { overlayScope?.polylineCollector.flush() }
-        if circleController?.tiler?.setOptions(content.circleTilingOptions) == true { overlayScope?.circleCollector.flush() }
+        if polylineController?.tiler?.setOptions(content.polylineTilingOptions) == true { binder?.scope.polylineCollector.flush() }
+        if circleController?.tiler?.setOptions(content.circleTilingOptions) == true { binder?.scope.circleCollector.flush() }
         polylineController?.tiler?.refreshIfServerMoved()
         circleController?.tiler?.refreshIfServerMoved()
         for handler in content.polygonSyncHandlers {
@@ -451,10 +449,7 @@ public final class MapLibreMapHost: MapViewCoordinatorBase<MapLibreViewState>, M
         markerController?.onStyleLoaded(style)
         // Re-emit collector-routed overlays now the style is ready, in case
         // add() ran before load (idempotent). Parity with Mapbox.
-        overlayScope?.rasterLayerCollector.flush()
-        overlayScope?.circleCollector.flush()
-        overlayScope?.polylineCollector.flush()
-        overlayScope?.polygonCollector.flush()
+        binder?.flush()
         strategyManager.renderer?.onStyleLoaded(style)
         strategyManager.flush()
         // Whatever a vector style adjustment applied is gone with the old

@@ -2,8 +2,8 @@ import CoreLocation
 import MapConductorCore
 import MapLibre
 
-/// ポリラインの状態を集めるのは `OverlayCollector`（`MapOverlayScope.polylineCollector`）で、
-/// `bindOverlayCollector` がここへ `add(data:)` / `update(state:)` を流す。
+/// ポリラインの状態を集めるのは `OverlayCollector`（`MapViewScope.polylineCollector`）で、
+/// `MapViewBinder` がここへ `add(data:)` / `update(state:)` を流す。
 /// コントローラは購読も差分も持たない。
 ///
 /// 以前はここに `syncPolylines` という自前の差分ループがあったが、コレクタ移行で
