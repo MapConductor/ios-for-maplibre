@@ -93,11 +93,15 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
         MapLibreMapHost(state: state, handlers: handlers)
     }
 
-    func makeUIView(context: Context) -> MLNMapView {
-        context.coordinator.makeMapView(cameraRestriction: cameraRestriction, content: content)
+    func makeUIView(context: Context) -> MapHostView<MLNMapView> {
+        // The bubbles go over the map as a sibling, not inside it: see MapHostView.
+        MapHostView(
+            map: context.coordinator.makeMapView(cameraRestriction: cameraRestriction, content: content),
+            coordinator: context.coordinator
+        )
     }
 
-    func updateUIView(_ uiView: MLNMapView, context: Context) {
+    func updateUIView(_ uiView: MapHostView<MLNMapView>, context: Context) {
         // Every evaluation of the app's `body` lands here; most calls do
         // nothing. See `MapViewStyleHost.apply`.
         context.coordinator.applyStyle(style, onDiagnostics: onStyleDiagnostics)
@@ -107,9 +111,9 @@ private struct MapLibreMapViewRepresentable: UIViewRepresentable {
         context.coordinator.updateInfoBubbleLayouts()
     }
 
-    static func dismantleUIView(_ uiView: MLNMapView, coordinator: MapLibreMapHost) {
+    static func dismantleUIView(_ uiView: MapHostView<MLNMapView>, coordinator: MapLibreMapHost) {
         coordinator.disposeStyle()
         coordinator.unbind()
-        uiView.delegate = nil
+        uiView.map.delegate = nil
     }
 }
