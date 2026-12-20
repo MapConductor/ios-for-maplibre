@@ -84,7 +84,7 @@ final class MapLibreGroundImageStyleChangeTests: XCTestCase {
         let controller = MapLibreGroundImageController(mapView: mapView)
         let first = await load(styleURLs[0])
         controller.onStyleLoaded(first)
-        controller.syncGroundImages([groundImage()])
+        controller.submit([groundImage().state])
         XCTAssertTrue(hasGroundImage(first), "drawn in the first style")
 
         let second = await load(styleURLs[1])
@@ -94,7 +94,7 @@ final class MapLibreGroundImageStyleChangeTests: XCTestCase {
 
         // The host hands the same overlays over again after a reload; that has to
         // leave the image in place rather than treat it as already handled.
-        controller.syncGroundImages([groundImage()])
+        controller.submit([groundImage().state])
         XCTAssertTrue(hasGroundImage(second))
         controller.unbind()
     }
@@ -103,7 +103,7 @@ final class MapLibreGroundImageStyleChangeTests: XCTestCase {
         let controller = MapLibreGroundImageController(mapView: mapView)
         let style = await load(styleURLs[0])
         controller.onStyleLoaded(style)
-        controller.syncGroundImages([groundImage()])
+        controller.submit([groundImage().state])
         let layer = style.layer(withIdentifier: "mc-gimg-lyr-tokyo")
 
         controller.onStyleLoaded(style)
@@ -115,11 +115,11 @@ final class MapLibreGroundImageStyleChangeTests: XCTestCase {
     func testAGroundImageRemovedAfterTheChangeLeavesTheNewStyle() async {
         let controller = MapLibreGroundImageController(mapView: mapView)
         controller.onStyleLoaded(await load(styleURLs[0]))
-        controller.syncGroundImages([groundImage()])
+        controller.submit([groundImage().state])
 
         let second = await load(styleURLs[1])
         controller.onStyleLoaded(second)
-        controller.syncGroundImages([])
+        controller.submit([])
         XCTAssertFalse(hasGroundImage(second), "the recreated image is the one that gets removed")
         controller.unbind()
     }

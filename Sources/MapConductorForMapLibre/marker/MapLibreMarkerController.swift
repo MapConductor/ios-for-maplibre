@@ -1,4 +1,3 @@
-import Combine
 import CoreGraphics
 import CoreLocation
 import MapLibre
@@ -9,10 +8,6 @@ import UIKit
 final class MapLibreMarkerController: AbstractMarkerController<MLNPointFeature, MapLibreMarkerRenderer> {
     private weak var mapView: MLNMapView?
 
-    private var markerSubscriptions: [String: AnyCancellable] = [:]
-    private var markerStatesById: [String: MarkerState] = [:]
-    /// 同一一覧の再送を見抜く門番。詳細は型のコメントに。
-    private var syncIdentity = MarkerListIdentity()
     /// スタイル読み込み待ちの取り込み。捨てずに保留し、`onStyleLoaded` で流す。
     /// 「なぜ待つ必要があるか」は `DeferredUntilReady` の説明にある（実測 51 秒の件）。
     private lazy var styleGate = DeferredUntilReady<[MarkerState]> { [weak self] states in
@@ -105,66 +100,18 @@ final class MapLibreMarkerController: AbstractMarkerController<MLNPointFeature, 
         eventController?.handleLongPress(recognizer) ?? false
     }
 
-    func syncMarkers(_ markers: [Marker]) {
-        MCLog.marker("MapLibreMarkerController.syncMarkers count=\(markers.count) styleReady=\(styleGate.isReady)")
-
-        // 同じ一覧の再送は入口で帰す。SwiftUI はカメラが動くたびに body を
-        // 再評価し、そのたびに全マーカーがここへ来る。なぜそれが実害か
-        // （144k 件で操作の 89% が凍った）は core の MarkerListIdentity に。
-        guard syncIdentity.shouldProcess(markers) else {
-            if styleGate.isReady { refreshTileLayerIfNeeded() }
-            return
-        }
-
-        let syncStart = DispatchTime.now().uptimeNanoseconds
-        let newIds = Set(markers.map { $0.id })
-        let oldIds = Set(markerStatesById.keys)
-
-        var newStatesById: [String: MarkerState] = [:]
-        for marker in markers {
-            let state = marker.state
-            if let existingState = markerStatesById[state.id], existingState !== state {
-                markerSubscriptions[state.id]?.cancel()
-                markerSubscriptions.removeValue(forKey: state.id)
-            }
-            newStatesById[state.id] = state
-        }
-
-        markerStatesById = newStatesById
-
-        // Always call add() so position changes from drag are reflected in tiled markers.
-        // refreshTileLayerIfNeeded() handles the server-restart URL case synchronously.
+    /// The marker list, from the scope's marker collector (``MapViewBinder``),
+    /// whenever it changes; a change in place comes to `update(state:)`.
+    /// Before the style has loaded it is kept and drawn once it has.
+    func submit(_ states: [MarkerState]) {
         if styleGate.isReady { refreshTileLayerIfNeeded() }
-        styleGate.submit(markers.map { $0.state })
-
-        for marker in markers {
-            subscribeToMarker(marker.state)
-            onUpdateInfoBubble(marker.id)
-        }
-
-        let removedIds = oldIds.subtracting(newIds)
-        for id in removedIds {
-            markerSubscriptions[id]?.cancel()
-            markerSubscriptions.removeValue(forKey: id)
-        }
-        let syncMs = Double(DispatchTime.now().uptimeNanoseconds - syncStart) / 1e6
-        if syncMs > 50 {
-            MCLog.probe("SLOW syncMarkers full pass \(Int(syncMs))ms count=\(markers.count)")
-        }
+        styleGate.submit(states)
     }
 
-    private func subscribeToMarker(_ state: MarkerState) {
-        guard markerSubscriptions[state.id] == nil else { return }
-        markerSubscriptions[state.id] = state.onChange { [weak self] in
-            guard let self else { return }
-            guard self.markerStatesById[state.id] != nil else { return }
-            MCLog.marker("MapLibreMarkerController.onChange id=\(state.id) anim=\(String(describing: state.getAnimation()))")
-            Task { [weak self] in
-                guard let self else { return }
-                await self.update(state: state)
-                self.onUpdateInfoBubble(state.id)
-            }
-        }
+    /// The tile server may have been restarted on another port: called on
+    /// every content, as the list itself only comes when it changes.
+    func refreshTilesIfServerMoved() {
+        if styleGate.isReady { refreshTileLayerIfNeeded() }
     }
 
     func getMarkerState(for id: String) -> MarkerState? {
@@ -311,9 +258,6 @@ final class MapLibreMarkerController: AbstractMarkerController<MLNPointFeature, 
 
     func unbind() {
         tiledAwaitingStyle.removeAll()
-        markerSubscriptions.values.forEach { $0.cancel() }
-        markerSubscriptions.removeAll()
-        markerStatesById.removeAll()
         styleGate.reset()
         if let routeId = tileRouteId {
             TileServerRegistry.get().unregister(routeId: routeId)
