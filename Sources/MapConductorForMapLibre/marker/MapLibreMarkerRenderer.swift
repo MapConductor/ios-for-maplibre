@@ -24,6 +24,8 @@ final class MapLibreMarkerRenderer: MarkerOverlayRendererProtocol, MarkerDrawOrd
 
     let markerLayer: MarkerLayer
     private let markerManager: MarkerManager<MLNPointFeature>
+    /// The overlay runs of each marker's animations: the latest one shows the marker.
+    private let animationRuns = MarkerAnimationRuns()
     private let defaultMarkerIcon: BitmapIcon = DefaultMarkerIcon().toBitmapIcon()
 
     private var iconNameByMarkerId: [String: String] = [:]
@@ -249,26 +251,32 @@ final class MapLibreMarkerRenderer: MarkerOverlayRendererProtocol, MarkerDrawOrd
         if let overlay = animationOverlay {
             animateStartListener?(entity.state)
             let icon = (entity.state.icon ?? DefaultMarkerIcon()).toBitmapIcon()
-            let target = CLLocationCoordinate2D(
-                latitude: entity.state.position.latitude,
-                longitude: entity.state.position.longitude
-            )
-            overlay.start(MarkerAnimationOverlayEntry(
-                id: entity.state.id,
+            let id = entity.state.id
+            animationRuns.play(
+                on: overlay,
                 state: entity.state,
                 icon: icon,
                 animation: animation,
                 duration: duration,
-                onFinished: { [weak self] in
+                hide: {
                     var attributes = marker.attributes
-                    attributes[Prop.isHidden] = NSNumber(value: 0)
+                    attributes[Prop.isHidden] = NSNumber(value: 1)
                     marker.attributes = attributes
-                    marker.coordinate = target
-                    entity.state.animate(nil)
-                    self?.animateEndListener?(entity.state)
-                    Task { await self?.onPostProcess() }
-                }
-            ))
+                },
+                show: { [weak self] in
+                    // The feature registered now: the controller may have replaced it.
+                    guard let self, let current = self.markerManager.getEntity(id), let feature = current.marker else { return }
+                    var attributes = feature.attributes
+                    attributes[Prop.isHidden] = NSNumber(value: 0)
+                    feature.attributes = attributes
+                    feature.coordinate = CLLocationCoordinate2D(
+                        latitude: current.state.position.latitude,
+                        longitude: current.state.position.longitude
+                    )
+                    Task { await self.onPostProcess() }
+                },
+                ended: { [weak self] in self?.animateEndListener?(entity.state) }
+            )
             return
         }
 
