@@ -24,7 +24,7 @@ let package = Package(
     ],
     dependencies: [
         coreDependency,
-        .package(url: "https://github.com/maplibre/maplibre-gl-native-distribution", from: "7.0.0"),
+        .package(url: "https://github.com/maplibre/maplibre-gl-native-distribution", from: "7.1.0"),
     ],
     targets: [
         // MapLibre's style API raises Objective-C exceptions, which Swift
